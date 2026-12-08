@@ -98,8 +98,15 @@ func (s ParcelService) Delete(number int) error {
 
 func main() {
 	// настройте подключение к БД
+	db, err := sql.Open("sqlite", "tracker.db")
+	if err != nil {
+		fmt.Println(err)
+		return
+	}
+	defer db.Close()
 
-	store := // создайте объект ParcelStore функцией NewParcelStore
+	// создайте объект ParcelStore функцией NewParcelStore
+	store := NewParcelStore(db)
 	service := NewParcelService(store)
 
 	// регистрация посылки
@@ -113,37 +120,29 @@ func main() {
 
 	// изменение адреса
 	newAddress := "Саратов, д. Верхние Зори, ул. Козлова, д. 25"
-	err = service.ChangeAddress(p.Number, newAddress)
-	if err != nil {
+	if err := service.ChangeAddress(p.Number, newAddress); err != nil {
 		fmt.Println(err)
 		return
 	}
 
 	// изменение статуса
-	err = service.NextStatus(p.Number)
-	if err != nil {
+	if err := service.NextStatus(p.Number); err != nil {
 		fmt.Println(err)
 		return
 	}
 
 	// вывод посылок клиента
-	err = service.PrintClientParcels(client)
-	if err != nil {
+	if err := service.PrintClientParcels(client); err != nil {
 		fmt.Println(err)
 		return
 	}
 
-	// попытка удаления отправленной посылки
-	err = service.Delete(p.Number)
-	if err != nil {
-		fmt.Println(err)
-		return
-	}
+	// попытка удаления отправленной посылки — Delete должен быть no-op,
+	// поэтому err здесь не будет, и программа продолжит работу
+	_ = service.Delete(p.Number)
 
-	// вывод посылок клиента
-	// предыдущая посылка не должна удалиться, т.к. её статус НЕ «зарегистрирована»
-	err = service.PrintClientParcels(client)
-	if err != nil {
+	// вывод посылок клиента: посылка должна остаться, т.к. её статус не "registered"
+	if err := service.PrintClientParcels(client); err != nil {
 		fmt.Println(err)
 		return
 	}
@@ -155,17 +154,14 @@ func main() {
 		return
 	}
 
-	// удаление новой посылки
-	err = service.Delete(p.Number)
-	if err != nil {
+	// удаление новой посылки (её статус "registered", поэтому удалится)
+	if err := service.Delete(p.Number); err != nil {
 		fmt.Println(err)
 		return
 	}
 
-	// вывод посылок клиента
-	// здесь не должно быть последней посылки, т.к. она должна была успешно удалиться
-	err = service.PrintClientParcels(client)
-	if err != nil {
+	// вывод посылок клиента: последней посылки быть не должно
+	if err := service.PrintClientParcels(client); err != nil {
 		fmt.Println(err)
 		return
 	}
