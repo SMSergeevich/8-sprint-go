@@ -2,7 +2,6 @@ package main
 
 import (
 	"database/sql"
-	"errors"
 	"math/rand"
 	"testing"
 	"time"
@@ -28,16 +27,23 @@ func getTestParcel() Parcel {
 	}
 }
 
+// openTestDB открывает подключение к tracker.db на время теста.
 func openTestDB(t *testing.T) *sql.DB {
 	t.Helper()
+
 	db, err := sql.Open("sqlite", "tracker.db")
 	require.NoError(t, err)
-	t.Cleanup(func() { db.Close() })
+
+	t.Cleanup(func() {
+		_ = db.Close()
+	})
+
 	return db
 }
 
 // TestAddGetDelete проверяет добавление, получение и удаление посылки
 func TestAddGetDelete(t *testing.T) {
+	// prepare
 	db := openTestDB(t)
 	store := NewParcelStore(db)
 	parcel := getTestParcel()
@@ -47,30 +53,30 @@ func TestAddGetDelete(t *testing.T) {
 	require.NoError(t, err)
 	require.NotZero(t, id)
 
+	parcel.Number = id // синхронизируем ожидание с БД
+
 	// get
 	got, err := store.Get(id)
 	require.NoError(t, err)
-	require.Equal(t, id, got.Number)
-	require.Equal(t, parcel.Client, got.Client)
-	require.Equal(t, parcel.Status, got.Status)
-	require.Equal(t, parcel.Address, got.Address)
-	require.Equal(t, parcel.CreatedAt, got.CreatedAt)
+	require.Equal(t, parcel, got) // сравнение всей структуры целиком
 
 	// delete
 	require.NoError(t, store.Delete(id))
 
+	// check
 	_, err = store.Get(id)
-	require.Error(t, err)
-	require.True(t, errors.Is(err, sql.ErrNoRows))
+	require.ErrorIs(t, err, sql.ErrNoRows)
 }
 
 // TestSetAddress проверяет обновление адреса
 func TestSetAddress(t *testing.T) {
+	// prepare
 	db := openTestDB(t)
 	store := NewParcelStore(db)
 
 	// add
-	id, err := store.Add(getTestParcel())
+	parcel := getTestParcel()
+	id, err := store.Add(parcel)
 	require.NoError(t, err)
 	require.NotZero(t, id)
 
@@ -79,20 +85,26 @@ func TestSetAddress(t *testing.T) {
 	require.NoError(t, store.SetAddress(id, newAddress))
 
 	// check
+	parcel.Number = id
+	parcel.Address = newAddress
+
 	got, err := store.Get(id)
 	require.NoError(t, err)
-	require.Equal(t, newAddress, got.Address)
+	require.Equal(t, parcel, got)
 
+	// cleanup
 	require.NoError(t, store.Delete(id))
 }
 
 // TestSetStatus проверяет обновление статуса
 func TestSetStatus(t *testing.T) {
+	// prepare
 	db := openTestDB(t)
 	store := NewParcelStore(db)
 
 	// add
-	id, err := store.Add(getTestParcel())
+	parcel := getTestParcel()
+	id, err := store.Add(parcel)
 	require.NoError(t, err)
 	require.NotZero(t, id)
 
@@ -100,17 +112,21 @@ func TestSetStatus(t *testing.T) {
 	require.NoError(t, store.SetStatus(id, ParcelStatusSent))
 
 	// check
+	parcel.Number = id
+	parcel.Status = ParcelStatusSent
+
 	got, err := store.Get(id)
 	require.NoError(t, err)
-	require.Equal(t, ParcelStatusSent, got.Status)
+	require.Equal(t, parcel, got)
 
-	// вернуть в registered, чтобы Delete сработал
+	// cleanup: возвращаем в registered, чтобы Delete сработал
 	require.NoError(t, store.SetStatus(id, ParcelStatusRegistered))
 	require.NoError(t, store.Delete(id))
 }
 
 // TestGetByClient проверяет получение посылок по идентификатору клиента
 func TestGetByClient(t *testing.T) {
+	// prepare
 	db := openTestDB(t)
 	store := NewParcelStore(db)
 
@@ -121,6 +137,7 @@ func TestGetByClient(t *testing.T) {
 	}
 	parcelMap := map[int]Parcel{}
 
+	// задаём всем посылкам один и тот же идентификатор клиента
 	client := randRange.Intn(10_000_000)
 	parcels[0].Client = client
 	parcels[1].Client = client
@@ -132,9 +149,19 @@ func TestGetByClient(t *testing.T) {
 		require.NoError(t, err)
 		require.NotZero(t, id)
 
+		// обновляем идентификатор добавленной посылки
 		parcels[i].Number = id
+
+		// сохраняем в map для удобной проверки
 		parcelMap[id] = parcels[i]
 	}
+
+	// cleanup: гарантированно удаляем тестовые посылки даже при падении проверок
+	t.Cleanup(func() {
+		for _, parcel := range parcels {
+			_ = store.Delete(parcel.Number)
+		}
+	})
 
 	// get by client
 	storedParcels, err := store.GetByClient(client)
@@ -145,11 +172,6 @@ func TestGetByClient(t *testing.T) {
 	for _, parcel := range storedParcels {
 		expected, ok := parcelMap[parcel.Number]
 		require.True(t, ok, "лишняя посылка: %d", parcel.Number)
-		require.Equal(t, expected.Client, parcel.Client)
-		require.Equal(t, expected.Status, parcel.Status)
-		require.Equal(t, expected.Address, parcel.Address)
-		require.Equal(t, expected.CreatedAt, parcel.CreatedAt)
-
-		require.NoError(t, store.Delete(parcel.Number))
+		require.Equal(t, expected, parcel) // сравнение всей структуры целиком
 	}
 }
