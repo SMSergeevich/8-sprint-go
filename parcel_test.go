@@ -13,11 +13,9 @@ import (
 var (
 	// randSource источник псевдо случайных чисел.
 	randSource = rand.NewSource(time.Now().UnixNano())
-	// randRange использует randSource для генерации случайных чисел
-	randRange = rand.New(randSource)
+	randRange  = rand.New(randSource)
 )
 
-// getTestParcel возвращает тестовую посылку
 func getTestParcel() Parcel {
 	return Parcel{
 		Client:    1000,
@@ -27,12 +25,14 @@ func getTestParcel() Parcel {
 	}
 }
 
-// openTestDB открывает подключение к tracker.db на время теста.
+// openTestDB открывает подключение к tracker.db и гарантирует наличие схемы.
 func openTestDB(t *testing.T) *sql.DB {
 	t.Helper()
 
 	db, err := sql.Open("sqlite", "tracker.db")
 	require.NoError(t, err)
+
+	require.NoError(t, initSchema(db))
 
 	t.Cleanup(func() {
 		_ = db.Close()
@@ -119,7 +119,7 @@ func TestSetStatus(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, parcel, got)
 
-	// cleanup: возвращаем в registered, чтобы Delete сработал
+	// cleanup: возвращаем registered, чтобы Delete сработал
 	require.NoError(t, store.SetStatus(id, ParcelStatusRegistered))
 	require.NoError(t, store.Delete(id))
 }
@@ -137,13 +137,11 @@ func TestGetByClient(t *testing.T) {
 	}
 	parcelMap := map[int]Parcel{}
 
-	// задаём всем посылкам один и тот же идентификатор клиента
 	client := randRange.Intn(10_000_000)
 	parcels[0].Client = client
 	parcels[1].Client = client
 	parcels[2].Client = client
 
-	// add
 	for i := 0; i < len(parcels); i++ {
 		id, err := store.Add(parcels[i])
 		require.NoError(t, err)
@@ -168,7 +166,6 @@ func TestGetByClient(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, storedParcels, len(parcels))
 
-	// check
 	for _, parcel := range storedParcels {
 		expected, ok := parcelMap[parcel.Number]
 		require.True(t, ok, "лишняя посылка: %d", parcel.Number)

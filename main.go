@@ -105,6 +105,12 @@ func main() {
 	}
 	defer db.Close()
 
+	// инициализация схемы (в контейнере tracker.db создаётся с нуля)
+	if err := initSchema(db); err != nil {
+		fmt.Println(err)
+		return
+	}
+
 	// создайте объект ParcelStore функцией NewParcelStore
 	store := NewParcelStore(db)
 	service := NewParcelService(store)
