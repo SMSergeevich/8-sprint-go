@@ -11,6 +11,7 @@ import (
 )
 
 var (
+	// randSource источник псевдо случайных чисел.
 	randSource = rand.NewSource(time.Now().UnixNano())
 	randRange  = rand.New(randSource)
 )
@@ -42,6 +43,7 @@ func openTestDB(t *testing.T) *sql.DB {
 
 // TestAddGetDelete проверяет добавление, получение и удаление посылки
 func TestAddGetDelete(t *testing.T) {
+	// prepare
 	db := openTestDB(t)
 	store := NewParcelStore(db)
 	parcel := getTestParcel()
@@ -50,12 +52,13 @@ func TestAddGetDelete(t *testing.T) {
 	id, err := store.Add(parcel)
 	require.NoError(t, err)
 	require.NotZero(t, id)
-	parcel.Number = id
+
+	parcel.Number = id // синхронизируем ожидание с БД
 
 	// get
 	got, err := store.Get(id)
 	require.NoError(t, err)
-	require.Equal(t, parcel, got)
+	require.Equal(t, parcel, got) // сравнение всей структуры целиком
 
 	// delete
 	require.NoError(t, store.Delete(id))
@@ -67,17 +70,21 @@ func TestAddGetDelete(t *testing.T) {
 
 // TestSetAddress проверяет обновление адреса
 func TestSetAddress(t *testing.T) {
+	// prepare
 	db := openTestDB(t)
 	store := NewParcelStore(db)
 
+	// add
 	parcel := getTestParcel()
 	id, err := store.Add(parcel)
 	require.NoError(t, err)
 	require.NotZero(t, id)
 
+	// set address
 	newAddress := "new test address"
 	require.NoError(t, store.SetAddress(id, newAddress))
 
+	// check
 	parcel.Number = id
 	parcel.Address = newAddress
 
@@ -85,21 +92,26 @@ func TestSetAddress(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, parcel, got)
 
+	// cleanup
 	require.NoError(t, store.Delete(id))
 }
 
 // TestSetStatus проверяет обновление статуса
 func TestSetStatus(t *testing.T) {
+	// prepare
 	db := openTestDB(t)
 	store := NewParcelStore(db)
 
+	// add
 	parcel := getTestParcel()
 	id, err := store.Add(parcel)
 	require.NoError(t, err)
 	require.NotZero(t, id)
 
+	// set status
 	require.NoError(t, store.SetStatus(id, ParcelStatusSent))
 
+	// check
 	parcel.Number = id
 	parcel.Status = ParcelStatusSent
 
@@ -114,6 +126,7 @@ func TestSetStatus(t *testing.T) {
 
 // TestGetByClient проверяет получение посылок по идентификатору клиента
 func TestGetByClient(t *testing.T) {
+	// prepare
 	db := openTestDB(t)
 	store := NewParcelStore(db)
 
@@ -134,16 +147,21 @@ func TestGetByClient(t *testing.T) {
 		require.NoError(t, err)
 		require.NotZero(t, id)
 
+		// обновляем идентификатор добавленной посылки
 		parcels[i].Number = id
+
+		// сохраняем в map для удобной проверки
 		parcelMap[id] = parcels[i]
 	}
 
+	// cleanup: гарантированно удаляем тестовые посылки даже при падении проверок
 	t.Cleanup(func() {
 		for _, parcel := range parcels {
 			_ = store.Delete(parcel.Number)
 		}
 	})
 
+	// get by client
 	storedParcels, err := store.GetByClient(client)
 	require.NoError(t, err)
 	require.Len(t, storedParcels, len(parcels))
@@ -151,6 +169,6 @@ func TestGetByClient(t *testing.T) {
 	for _, parcel := range storedParcels {
 		expected, ok := parcelMap[parcel.Number]
 		require.True(t, ok, "лишняя посылка: %d", parcel.Number)
-		require.Equal(t, expected, parcel)
+		require.Equal(t, expected, parcel) // сравнение всей структуры целиком
 	}
 }

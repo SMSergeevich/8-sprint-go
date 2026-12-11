@@ -83,6 +83,7 @@ func (s ParcelStore) SetStatus(number int, status string) error {
 }
 
 // SetAddress меняет адрес только у посылки в статусе "registered".
+// Для прочих статусов — no-op (без ошибки).
 func (s ParcelStore) SetAddress(number int, address string) error {
 	_, err := s.db.Exec(
 		`UPDATE parcel SET address = ? WHERE number = ? AND status = ?`,
@@ -92,6 +93,7 @@ func (s ParcelStore) SetAddress(number int, address string) error {
 }
 
 // Delete удаляет только посылку в статусе "registered".
+// Для прочих статусов — no-op (без ошибки).
 func (s ParcelStore) Delete(number int) error {
 	_, err := s.db.Exec(
 		`DELETE FROM parcel WHERE number = ? AND status = ?`,
